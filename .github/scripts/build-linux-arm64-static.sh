@@ -28,7 +28,8 @@ eval "$(opam env --root="$OPAMROOT" --switch=weidu --set-switch)"
 ocamlopt -version
 # Fails early if the compiler still forces safe strings.
 ocamlopt -config | grep -E '^(safe_string|force_safe_string|default_safe_string):'
-ocamlopt -config | grep -q '^force_safe_string: false'
+# OCaml 4.14 reports this as "safe_string: false" (no force_safe_string key).
+ocamlopt -config | grep -q '^safe_string: false'
 
 # --- WeiDU -------------------------------------------------------------------
 cd /work/weidu
