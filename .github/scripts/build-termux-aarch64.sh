@@ -10,7 +10,23 @@ OCAML_PREFIX="$W/ocaml-termux"
 
 apt-get update
 apt-get -y -o Dpkg::Options::=--force-confnew install \
-  clang make cmake flex bison perl which file llvm
+  clang make cmake flex bison perl which file llvm termux-exec
+
+# Termux has no /bin/sh and no /tmp. On a phone, the Termux app preloads
+# termux-exec, which redirects "#!/bin/sh"-style scripts to Termux's own
+# shell; the Docker container doesn't, so set it (and TMPDIR) up here.
+TERMUX_PREFIX=/data/data/com.termux/files/usr
+export TMPDIR="$TERMUX_PREFIX/tmp"
+mkdir -p "$TMPDIR"
+export CONFIG_SHELL="$TERMUX_PREFIX/bin/sh" SHELL="$TERMUX_PREFIX/bin/sh"
+for lib in libtermux-exec-ld-preload.so libtermux-exec.so; do
+  if [ -f "$TERMUX_PREFIX/lib/$lib" ]; then
+    export LD_PRELOAD="$TERMUX_PREFIX/lib/$lib"
+    break
+  fi
+done
+echo "LD_PRELOAD=${LD_PRELOAD:-<termux-exec not found>}"
+test -n "${LD_PRELOAD:-}"
 
 # --- Elkhound -----------------------------------------------------------------
 # Termux ships CMake 4.x, which rejects Elkhound's old cmake_minimum_required
@@ -27,7 +43,7 @@ export PATH="$(dirname "$ELKHOUND"):$PATH"
 if [ ! -x "$OCAML_PREFIX/bin/ocamlopt.opt" ]; then
   cd "$W/ocaml-src"
   # Termux has no GNU `as`; use clang's integrated assembler.
-  ./configure --prefix="$OCAML_PREFIX" \
+  "$CONFIG_SHELL" ./configure --prefix="$OCAML_PREFIX" \
     --disable-force-safe-string DEFAULT_STRING=unsafe \
     CC=clang AS="clang -c" ASPP="clang -c"
   make world.opt
