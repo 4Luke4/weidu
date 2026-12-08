@@ -7,9 +7,9 @@ name: Linux arm64 static (Termux/Android)
 
 on:
   push:
-    branches: [master]
+    branches: [android]
   pull_request:
-    branches: [master]
+    branches: [devel]
   workflow_dispatch:
 
 permissions:
@@ -42,7 +42,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: opam-root
-          key: opam-${{ env.ALPINE_IMAGE }}-aarch64-${{ env.OCAML_PACKAGES }}-v1
+          # Cache keys can't contain commas: bump the suffix when ALPINE_IMAGE
+          # or OCAML_PACKAGES change.
+          key: opam-alpine-aarch64-ocaml-4.14.2-unsafe-string-v1
 
       # JavaScript actions can't run inside Alpine containers on arm64 runners,
       # so the build runs in a plain `docker run` instead of a `container:` job.
