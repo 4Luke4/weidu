@@ -1,8 +1,8 @@
 name: Linux arm64 static (Termux/Android)
 
-# Builds fully static aarch64 binaries of weidu, weinstall and tolower,
-# linked against musl. Static executables bypass Android's dynamic linker
-# (bionic), so they run unchanged inside Termux on arm64 Android devices,
+# Builds fully static, position-independent (static-pie) aarch64 binaries of weidu, weinstall and tolower,
+# linked against musl. Termux runs programs through Android's linker64, which
+# only accepts position-independent executables; static-pie satisfies it, so they run inside Termux on arm64 Android devices,
 # as well as on any aarch64 Linux system.
 
 on:

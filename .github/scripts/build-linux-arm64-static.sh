@@ -33,9 +33,12 @@ ocamlopt -config | grep -q '^safe_string: false'
 
 # --- WeiDU -------------------------------------------------------------------
 cd /work/weidu
-# -static makes gcc (musl) produce an executable with no dynamic loader,
-# which is what lets it run under Android's kernel without bionic.
-make LINKFLAGS="-ccopt -static" weidu weinstall tolower
+# -static-pie: fully static (no libc dependency), but position-independent.
+# Termux launches programs through Android's /system/bin/linker64 (to get
+# around Android's no-exec rule for app data), and that loader rejects
+# fixed-address executables ("unexpected e_type: 2"). A static-pie binary
+# is ET_DYN, which it accepts.
+make LINKFLAGS="-ccopt -static-pie" weidu weinstall tolower
 
 mkdir -p /work/dist
 for bin in weidu weinstall tolower; do
@@ -48,7 +51,9 @@ for bin in weidu weinstall tolower; do
     cp "$found" "$bin"
   fi
   file "$bin"
-  file "$bin" | grep -Eq 'statically linked|static-pie linked'
+  file "$bin" | grep -q 'static-pie linked'
+  # ELF e_type must be 3 (ET_DYN), not 2 (ET_EXEC).
+  readelf -h "$bin" | grep -q 'Type:.*DYN'
   strip "$bin"
   cp "$bin" /work/dist/
 done
