@@ -39,8 +39,11 @@ make LINKFLAGS="-ccopt -static" weidu weinstall tolower
 
 mkdir -p /work/dist
 for bin in weidu weinstall tolower; do
-  if [ ! -f "$bin" ]; then
-    found=$(find obj -type f -name "$bin" | head -n 1)
+  # The Makefile copies e.g. obj/x86_LINUX/weidu.asm.exe to ./weidu.asm.exe.
+  if [ -f "$bin.asm.exe" ]; then
+    cp "$bin.asm.exe" "$bin"
+  elif [ ! -f "$bin" ]; then
+    found=$(find obj -type f -name "$bin.asm.exe" | head -n 1)
     test -n "$found"
     cp "$found" "$bin"
   fi
