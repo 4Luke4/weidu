@@ -13,8 +13,11 @@ apt-get -y -o Dpkg::Options::=--force-confnew install \
   clang make cmake flex bison perl which file llvm
 
 # --- Elkhound -----------------------------------------------------------------
+# Termux ships CMake 4.x, which rejects Elkhound's old cmake_minimum_required
+# unless a policy minimum is set explicitly.
 cmake -S "$W/elkhound/src" -B "$W/elkhound/build" \
-  -DCMAKE_BUILD_TYPE=Release -DEXTRAS=OFF -DOCAML=OFF
+  -DCMAKE_BUILD_TYPE=Release -DEXTRAS=OFF -DOCAML=OFF \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build "$W/elkhound/build" -j"$(nproc)"
 ELKHOUND=$(find "$W/elkhound/build" -type f -name elkhound -perm -u+x | head -n 1)
 test -n "$ELKHOUND"
