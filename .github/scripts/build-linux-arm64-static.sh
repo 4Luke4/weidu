@@ -6,7 +6,7 @@
 set -eux
 
 apk add --no-cache \
-  build-base cmake flex bison perl m4 \
+  build-base cmake flex flex-dev bison perl m4 \
   opam git curl unzip patch rsync bash \
   file binutils
 
