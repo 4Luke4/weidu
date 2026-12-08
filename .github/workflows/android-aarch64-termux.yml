@@ -1,0 +1,78 @@
+name: Android aarch64 (Termux)
+
+# Builds weidu, weinstall and tolower as regular Termux programs for arm64
+# Android: dynamically linked against Android's own libc (bionic) and loaded
+# by /system/bin/linker64, exactly like Termux's own packages. The build and a
+# smoke test run inside the official Termux Docker image on a native arm64
+# runner, so loader problems show up here rather than on the phone.
+
+on:
+  push:
+    branches: [master, android]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TERMUX_IMAGE: termux/termux-docker:aarch64
+  OCAML_VERSION: 4.14.2
+
+jobs:
+  build:
+    name: Build for Termux (aarch64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Check out WeiDU
+        uses: actions/checkout@v4
+        with:
+          path: weidu
+
+      - name: Check out Elkhound
+        uses: actions/checkout@v4
+        with:
+          repository: WeiDUorg/elkhound
+          path: elkhound
+
+      # Termux has no OCaml package, so OCaml is built from source once
+      # (without forced safe strings, as WeiDU requires) and cached.
+      - name: Cache OCaml for Termux
+        id: ocaml-cache
+        uses: actions/cache@v4
+        with:
+          path: ocaml-termux
+          key: ocaml-4.14.2-unsafe-string-termux-aarch64-v1
+
+      - name: Check out OCaml sources
+        if: steps.ocaml-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ocaml/ocaml
+          ref: ${{ env.OCAML_VERSION }}
+          path: ocaml-src
+
+      # The container runs as Termux's unprivileged user, which must be able
+      # to write into the mounted workspace.
+      - name: Make workspace writable for the container
+        run: chmod -R a+rwX "$GITHUB_WORKSPACE"
+
+      - name: Build and test inside Termux
+        run: |
+          docker run --rm \
+            --security-opt seccomp=unconfined \
+            -v "$GITHUB_WORKSPACE:/work" \
+            "$TERMUX_IMAGE" \
+            bash /work/weidu/.github/scripts/build-termux-aarch64.sh
+
+      - name: Fix file ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: weidu-android-aarch64-termux
+          path: dist/
+          if-no-files-found: error
