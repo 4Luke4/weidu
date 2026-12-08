@@ -1,0 +1,69 @@
+name: Linux arm64 static (Termux/Android)
+
+# Builds fully static aarch64 binaries of weidu, weinstall and tolower,
+# linked against musl. Static executables bypass Android's dynamic linker
+# (bionic), so they run unchanged inside Termux on arm64 Android devices,
+# as well as on any aarch64 Linux system.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ALPINE_IMAGE: alpine:3.22
+  # WeiDU needs OCaml >= 4.04 configured without forced safe strings.
+  OCAML_PACKAGES: ocaml-variants.4.14.2+options,ocaml-option-default-unsafe-string
+
+jobs:
+  build:
+    name: Build static aarch64 binaries
+    # Native arm64 runner (free for public repositories): no cross-compiling.
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Check out WeiDU
+        uses: actions/checkout@v4
+        with:
+          path: weidu
+
+      - name: Check out Elkhound
+        uses: actions/checkout@v4
+        with:
+          repository: WeiDUorg/elkhound
+          path: elkhound
+
+      # Building OCaml through opam is the slowest step, so keep the switch.
+      - name: Cache opam root
+        uses: actions/cache@v4
+        with:
+          path: opam-root
+          key: opam-${{ env.ALPINE_IMAGE }}-aarch64-${{ env.OCAML_PACKAGES }}-v1
+
+      # JavaScript actions can't run inside Alpine containers on arm64 runners,
+      # so the build runs in a plain `docker run` instead of a `container:` job.
+      - name: Build in Alpine (musl) container
+        run: |
+          docker run --rm \
+            -v "$PWD:/work" -w /work \
+            -e OPAMROOT=/work/opam-root \
+            -e OCAML_PACKAGES="$OCAML_PACKAGES" \
+            "$ALPINE_IMAGE" \
+            sh /work/weidu/.github/scripts/build-linux-arm64-static.sh
+
+      # Files created in the container belong to root; hand them back to the
+      # runner user so the cache can be saved and the artifact uploaded.
+      - name: Fix file ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" opam-root dist 2>/dev/null || true
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: weidu-linux-arm64-static
+          path: dist/
+          if-no-files-found: error

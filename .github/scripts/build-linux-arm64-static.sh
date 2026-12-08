@@ -1,0 +1,56 @@
+#!/bin/sh
+# Build static aarch64 WeiDU binaries inside an Alpine (musl) container.
+# Expects /work/weidu (WeiDU sources) and /work/elkhound (Elkhound sources),
+# plus OPAMROOT and OCAML_PACKAGES in the environment.
+# Results are copied to /work/dist.
+set -eux
+
+apk add --no-cache \
+  build-base cmake flex bison perl m4 \
+  opam git curl unzip patch rsync bash \
+  file binutils
+
+# --- Elkhound (parser generator WeiDU's build calls by name) ---------------
+cmake -S /work/elkhound/src -B /work/elkhound/build \
+  -DCMAKE_BUILD_TYPE=Release -DEXTRAS=OFF -DOCAML=OFF
+cmake --build /work/elkhound/build -j"$(nproc)"
+ELKHOUND=$(find /work/elkhound/build -type f -name elkhound -perm -u+x | head -n 1)
+test -n "$ELKHOUND"
+export PATH="$(dirname "$ELKHOUND"):$PATH"
+elkhound --help >/dev/null 2>&1 || true
+
+# --- OCaml 4.14 without forced safe strings ---------------------------------
+if [ ! -d "$OPAMROOT/weidu" ]; then
+  opam init --bare --disable-sandboxing --no-setup --yes
+  opam switch create weidu --packages="$OCAML_PACKAGES" --yes
+fi
+eval "$(opam env --root="$OPAMROOT" --switch=weidu --set-switch)"
+ocamlopt -version
+# Fails early if the compiler still forces safe strings.
+ocamlopt -config | grep -E '^(safe_string|force_safe_string|default_safe_string):'
+ocamlopt -config | grep -q '^force_safe_string: false'
+
+# --- WeiDU -------------------------------------------------------------------
+cd /work/weidu
+# -static makes gcc (musl) produce an executable with no dynamic loader,
+# which is what lets it run under Android's kernel without bionic.
+make LINKFLAGS="-ccopt -static" weidu weinstall tolower
+
+mkdir -p /work/dist
+for bin in weidu weinstall tolower; do
+  if [ ! -f "$bin" ]; then
+    found=$(find obj -type f -name "$bin" | head -n 1)
+    test -n "$found"
+    cp "$found" "$bin"
+  fi
+  file "$bin"
+  file "$bin" | grep -Eq 'statically linked|static-pie linked'
+  strip "$bin"
+  cp "$bin" /work/dist/
+done
+
+# Smoke test on the aarch64 runner.
+/work/dist/weidu --version || /work/dist/weidu --help | head -n 5
+
+cp /work/weidu/README* /work/dist/ 2>/dev/null || true
+ls -l /work/dist
